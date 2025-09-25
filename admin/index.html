@@ -1,0 +1,106 @@
+
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dashboard – Clínica San Agustín</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net"/>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 20px; }
+    header { display:flex; gap:16px; align-items:center; margin-bottom: 16px; }
+    .card { background:#f6f7f8; padding:16px; border-radius:12px; margin-bottom:12px; }
+    .row { display:flex; gap:12px; flex-wrap:wrap; }
+    .col { flex: 1 1 380px; }
+    input[type="search"]{ padding:8px 12px; border-radius:8px; border:1px solid #ddd; width: 280px;}
+    a.btn { display:inline-block; padding:8px 12px; border-radius:8px; background:#0d6efd; color:white; text-decoration:none; }
+    table { width:100%; border-collapse: collapse; background:#fff; }
+    th, td { border-bottom:1px solid #eee; padding:8px; text-align:left; }
+    th { background:#fafafa; }
+    .pill { padding:2px 8px; border-radius:999px; background:#eee; font-size:12px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Dashboard – Clínica San Agustín</h1>
+  <input id="q" type="search" placeholder="Buscar paciente..." />
+  <a class="btn" href="#" id="reload">Recargar</a>
+</header>
+
+<div class="row">
+  <div class="col">
+    <div class="card">
+      <h2>Usuarios</h2>
+      <table id="usersTbl">
+        <thead><tr><th>Nombre</th><th>Rol</th><th>Teléfono</th><th>Acciones</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="col">
+    <div class="card">
+      <h2>Últimos check‑ins</h2>
+      <table id="checkinsTbl">
+        <thead><tr><th>Usuario</th><th>Ánimo</th><th>Craving</th><th>Fecha</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./config.js"></script>
+<script>
+  const supabase = window.supabase.createClient(window.__SUPABASE_URL__, window.__SUPABASE_ANON_KEY__);
+
+  async function loadUsers() {
+    const q = document.getElementById('q').value.trim().toLowerCase();
+    const { data, error } = await supabase
+      .from('users_profile')
+      .select('id, user_id, role, full_name, phone')
+      .order('created_at', { ascending:false })
+      .limit(50);
+    if (error) { console.error(error); return; }
+    const tbody = document.querySelector('#usersTbl tbody'); tbody.innerHTML = '';
+    data.filter(u => !q || (u.full_name||'').toLowerCase().includes(q)).forEach(u => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${u.full_name || '—'}</td>
+        <td><span class="pill">${u.role}</span></td>
+        <td>${u.phone || '—'}</td>
+        <td><a class="btn" href="./patient.html?id=${encodeURIComponent(u.user_id)}">Abrir</a></td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function loadCheckins() {
+    const { data, error } = await supabase
+      .from('checkins')
+      .select('user_id, mood, craving, created_at')
+      .order('created_at', { ascending:false })
+      .limit(50);
+    if (error) { console.error(error); return; }
+    const tbody = document.querySelector('#checkinsTbl tbody'); tbody.innerHTML = '';
+    for (const c of data) {
+      // resolve user's name
+      const { data: up } = await supabase.from('users_profile').select('full_name').eq('user_id', c.user_id).maybeSingle();
+      const name = up?.full_name || c.user_id.slice(0,8);
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${name}</td>
+        <td>${c.mood}</td>
+        <td>${c.craving}</td>
+        <td>${new Date(c.created_at).toLocaleString()}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+  }
+
+  document.getElementById('reload').addEventListener('click', (e)=>{ e.preventDefault(); loadUsers(); loadCheckins(); });
+  document.getElementById('q').addEventListener('input', ()=> loadUsers());
+
+  loadUsers(); loadCheckins();
+</script>
+</body>
+</html>
